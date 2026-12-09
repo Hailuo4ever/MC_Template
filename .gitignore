@@ -1,0 +1,5 @@
+__pycache__/
+*.py[cod]
+/assets/*.jar
+/assets/engine.zip
+/output/review/
