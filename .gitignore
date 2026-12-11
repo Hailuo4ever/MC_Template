@@ -3,3 +3,4 @@ __pycache__/
 /assets/*.jar
 /assets/engine.zip
 /output/review/
+/output/maps/

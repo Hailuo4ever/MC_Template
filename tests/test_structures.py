@@ -1,4 +1,6 @@
 import gzip
+from pathlib import Path
+import sys
 import unittest
 from collections import Counter
 from io import BytesIO
@@ -6,6 +8,8 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 import nbtlib as nbt
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.extractor import iter_structure_entries, read_template
 from src import nbt_reader

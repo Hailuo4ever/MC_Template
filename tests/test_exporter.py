@@ -10,6 +10,8 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from src.config import PROJECT_ROOT
 from src.exporter import build, filter_library, verify
 from test_structures import encode, fixture

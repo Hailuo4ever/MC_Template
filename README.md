@@ -1,6 +1,6 @@
 # MC-Template
 
-MC-Template 从 Minecraft Java 版 JAR 导出原始结构 NBT 和静态索引。1.16.5 全量索引含 866 个模板，其中 188 个满足原有 `standalone_candidate` 条件。供 MC-VLN 使用的地图生成索引另按建筑、地标与装饰规则收录 296 个候选，共用全量库的 NBT 文件。
+MC-Template 从 Minecraft Java 版 JAR 导出原始结构 NBT 和静态索引，并可从已导出的 1.16.5 模板库生成随机世界。全量索引含 866 个模板，其中 188 个满足原有 `standalone_candidate` 条件。地图生成索引按建筑、地标与装饰规则收录 296 个候选，共用全量库的 NBT 文件。
 
 ## 环境
 
@@ -48,6 +48,56 @@ python main.py verify --output output
 
 `verify` 只读取导出目录，核对 ID 唯一性、排序、路径、NBT 文件集合与压缩字节摘要，重新解析每个 NBT，并核对尺寸、材料、导航、分类和汇总统计。它从全量记录再次派生候选，逐条检查字段、类型与顺序。成功返回 0，失败返回非零并打印出错的模板、文件或元数据字段。`jar_sha256` 供持有源 JAR 的调用方复核输入来源。
 
+## 生成与校验随机地图
+
+在 `mc-template` 环境中运行。每次生成会先写入同盘临时目录，从磁盘逐区块比对存档和体素，再发布到指定目录。首次发布使用一次目录重命名。Windows 上覆盖已有目录时，先将旧目录移至备份，再移入新目录，两次重命名之间读取目标路径可能短暂失败。第二次重命名失败时会恢复旧目录。
+
+```powershell
+python main.py generate --output-dir output/maps/demo --seed 42 --topology crossroads --building-count 12 --json-stdout
+python main.py verify-map --map-dir output/maps/demo --json-stdout
+```
+
+| 参数 | 用法 |
+|---|---|
+| `--library`、`--output-dir` | 默认从 `output/` 读取候选索引、元数据和结构文件。必须指定地图输出目录。覆盖非空目录需显式启用 `--overwrite` |
+| `--spec` | UTF-8 JSON 请求文件，键名使用下划线，例如 `output_dir`。相对路径从运行目录解析，显式 CLI 参数优先 |
+| `--seed` | 有符号 64 位整数。省略时生成非负 63 位种子，回执和清单均保存实际值 |
+| `--topology` | `auto`（默认）、`crossroads`（十字街）、`plaza_hub`（广场）、`multi_cluster`（多聚落） |
+| `--theme`、`--style` | 主题可取 `auto`（默认）、`single_style`、`mixed_style`、`frontier_abandoned`、`landmark_expedition`。主风格可指定 `plains`、`desert`、`savanna`、`snowy`、`taiga` |
+| `--building-count`、`--quota` | 主体数量默认 10，范围 1–60。配额为关键词到非负整数的 JSON 对象，优先于主题，配额总数可抬高目标至最多 60。装饰物单独计数 |
+| `--surface-y`、`--border-margin` | 地表 Y 默认 4，范围 4–200。草地边距默认 16，至少 8 格，最终边界按区块对齐 |
+| `--road-block`、`--safe-lava` | 道路默认使用 1.16.5 的 `minecraft:grass_path`。启用安全熔岩选项会将模板中的熔岩替换为岩浆块 |
+| `--json-stdout` | 成功时标准输出仅含 JSON 回执。失败时读取标准错误并检查退出码 |
+
+主项目可直接传参，避免 shell 对配额 JSON 的转义。下例使用已安装本项目依赖的 Python 解释器。
+
+```python
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+
+repo = Path(r"D:\Coding\MC_Template")
+request = ["--output-dir", "output/maps/episode_001", "--seed", "42",
+           "--quota", json.dumps({"house": 4, "library": 1, "watchtower": 1})]
+result = subprocess.run([sys.executable, "main.py", "generate", *request, "--json-stdout"],
+                        cwd=repo, capture_output=True, text=True, check=True)
+receipt = json.loads(result.stdout)
+manifest = json.loads(Path(receipt["manifest_path"]).read_text(encoding="utf-8"))
+spawn = manifest["world"]["spawn_pos"]
+with np.load(receipt["voxels_path"], allow_pickle=False) as vox:
+    x, y, z = np.asarray(spawn) - vox["origin"]
+    ground = vox["palette"][vox["grid"][x, y - 1, z]]
+```
+
+| 地图产物 | 读取约定 |
+|---|---|
+| `world/` | Minecraft Java 1.16.5 世界目录，含 `level.dat` 和 `region/*.mca`。可将回执的 `world_dir` 用作 MineRL 的 `FileWorldGenerator` 路径 |
+| `voxels.npz` | `grid` 是轴序为 X、Y、Z 的 `uint16` 数组。减去 `int32` 世界原点 `origin` 得到数组坐标。`palette` 保存完整方块态，`block_names` 保存对应 ID，索引 0 是空气。`surface_y` 为 `int32` 标量 |
+| `manifest.json` | 包含种子、模板库摘要、世界与区块边界、出生点、各模板实例及其旋转、调色板和世界坐标入口。`bbox` 和 `footprint_xz` 为闭区间。`road_network` 记录正交路段与节点，入口通过 `connected_road_segment_id` 指向支路 |
+
 ## 模板记录契约
 
 每条记录有一个 `template_id`。`structure_path` 相对于索引所在目录，指向 JAR 中原样保留的 gzip NBT。所有 `pos` 和 `size` 均按模板未旋转时的局部 `[x, y, z]` 表示。东为 +X，南为 +Z，上为 +Y。
@@ -91,9 +141,9 @@ entrances = navigation["entrances"]
 
 `keywords` 是升序去重的精确标签，涵盖层级、形态、类别、用途、风格与废弃状态，以及 `mason`、`smith`、`giant_portal` 等规范化名称。例如 `plains_armorer_house_1` 可按 `facility` 或 `armorer` 检索，`house` 只匹配住宅分类。
 
-候选的放置原点取 `origin_y = surface_y + 1 - placement_ground_y`。`placement_ground_source` 记录取值依据，依次查原始高度和高度唯一的 bottom、entrance、feature 拼图。地表雪屋、废弃传送门、完整沉船分别按地板层、基底层、船底龙骨取 1、1、0。离线构建的 `placement_verified` 均为 `false`，由 MC-VLN 在四向试摆后维护验收状态，再执行配额抽样、布局和导航校验。
+候选的放置原点取 `origin_y = surface_y + 1 - placement_ground_y`。`placement_ground_source` 记录取值依据，依次查原始高度和高度唯一的 bottom、entrance、feature 拼图。地表雪屋、废弃传送门、完整沉船分别按地板层、基底层、船底龙骨取 1、1、0。离线构建的 `placement_verified` 均为 `false`，游戏内通行性由 MC-VLN 验收。
 
-`has_jigsaw`、`has_structure_block`、`has_lava`、`has_water` 汇总所有调色板的实际方块。`malformed_final_state_count` 统计顶层拼图中缺失、空白或方括号失配的状态。MC-VLN 放置时需处理草原路灯多余的右括号、沉船中的结构方块标记及流体风险，默认忽略模板实体。选用沉船调色板或预替换拼图后，将方块状态的旋转交给原版结构方块。
+`has_jigsaw`、`has_structure_block`、`has_lava`、`has_water` 汇总所有调色板的实际方块。`malformed_final_state_count` 统计顶层拼图中缺失、空白或方括号失配的状态。`generate` 选择调色板后会修复路灯状态多余的右括号，清理沉船标记，并同步旋转坐标与方块属性。模板中的动态实体会被忽略。
 
 ### 门、拼图和入口证据
 
@@ -125,7 +175,7 @@ entrances = navigation["entrances"]
 
 原版街道的路面在局部 Y=0，建筑入口拼图块在 Y=1。房屋侧水平入口与街道插口同高，因此每个锚点都取 `feet_y = pos[1]`，包括最终还原为台阶的锚点。`ground_level_evidence` 保存其 `pos`、`feet_y` 和 `basis="street_connector"`。识别入口时接受原版雪地牧羊人小屋的拼写 `minecraft:buidling_entrance`，`jigsaws[].name` 保留原文。多个锚点同高时采用该高度，高度冲突时返回 `null`。无街道证据时，仅采用高度一致、靠近底部且有支撑依据的外门候选。证据不足时 `ground_level_y` 和 `ground_level_source` 均为 `null`。楼梯和半砖的精确落脚高度由游戏碰撞决定。
 
-**放置器契约（供 MC-VLN 联调）**：放置结构时，使用各拼图块的完整 `final_state` 替换 `minecraft:jigsaw`，保留方块状态属性，并随模板一起旋转位置和朝向。`minecraft:structure_void` 以及模板未记录的坐标都要保留世界原块，空气则按空气放置。缺失或无法解析的 `final_state` 需要下游显式处理。小屋 1 的门前 `[0,0,3]` 应还原为橡木台阶，室内 `[3,0,3]` 应还原为橡木木板。
+放置结构时，使用各拼图块的完整 `final_state` 替换 `minecraft:jigsaw`，保留方块状态属性，并随模板一起旋转位置和朝向。`minecraft:structure_void` 以及模板未记录的坐标保留世界原块，显式空气会挖空对应位置。缺失或无法解析的 `final_state` 回退为空气。小屋 1 的门前 `[0,0,3]` 应还原为橡木台阶，室内 `[3,0,3]` 应还原为橡木木板。
 
 运行 `python -m unittest discover -s tests -v` 可复核构建幂等性、篡改检出和发布失败回滚。放入目标 1.16.5 JAR 后，测试还会检查全库 866 次单遍解析、调色板、同坐标覆盖和门角色。村庄 `houses/` 下的 221 个模板与 `town_centers/` 下的 32 个模板均有唯一的街道对齐高度，其中 `plains_accessory_1` 保留装饰分类，按其街道锚点取高度 0。
 
@@ -140,11 +190,13 @@ src/
   classifier.py          按资源族、用途和放置尺寸筛选模板
   entrances.py           关联门扇、街道连接点、边界连通性与地面对齐层
   exporter.py            暂存、发布和独立校验结构库
+  worldgen/              抽样、布局、体素合成、Anvil 导出及地图校验
 output/
   structures/            按命名空间和资源路径保存的原始 .nbt 文件
   templates.json         模板索引
   worldgen_templates.json  地图生成静态候选索引
   metadata.json          游戏版本与模板库统计
+  maps/                  按请求生成的独立地图包
 main.py                  命令行入口
 requirements.txt         离线预处理依赖
 ```
