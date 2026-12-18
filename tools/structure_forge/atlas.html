@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>MC-VLN · 建筑与场景总清单</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--ink:#1b302c;--muted:#5b706c;--line:#dbe2dc;--green:#106b55;--surface:#f6f8f5;--mono:"Cascadia Mono",Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--surface);color:var(--ink);font:14px/1.52 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+main,header>div{width:min(94%,1600px);margin:auto}
+header{background:#fff;border-bottom:1px solid var(--line)}
+header>div,.row,.space,.switch,.actions,.finder,.tags{display:flex;align-items:center;gap:12px}
+header>div,.space{justify-content:space-between}
+header>div{height:76px}
+h1,h2,h3,p,figure{margin:0}
+h1{font-size:19px;letter-spacing:.03em;font-weight:650}
+.brand{font:750 21px/1.1 "Segoe UI",sans-serif;letter-spacing:-.04em}
+.divider{background:var(--line);height:20px;width:1px;margin:0 4px}
+button,select,input{font:inherit;color:inherit}
+button,select{background:white;border:1px solid var(--line);cursor:pointer;border-radius:8px;transition:background .12s,border-color .12s}
+button{display:inline-flex;justify-content:center;align-items:center;gap:7px;padding:8px 13px}
+select{padding:8px 26px 8px 12px;height:40px}
+button:hover,select:hover{border-color:#97b6aa;background:#f3f9f6}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #50ac9e;outline-offset:2px}
+svg{flex-shrink:0}
+.sub{color:var(--muted);font-size:13px}
+main{display:grid;grid-template-columns:200px minmax(0,1fr);gap:34px;align-items:start;padding:25px 0 70px}
+aside{position:sticky;top:18px;max-height:calc(100vh - 32px);overflow:auto;scrollbar-width:thin;padding-right:4px}
+aside h2{font-size:12px;letter-spacing:.14em;color:var(--muted);padding:6px 12px 9px}
+aside button,.catpick{font-weight:500}
+aside button{width:100%;border:none;background:transparent;padding:8px 12px;justify-content:space-between;text-align:left}
+aside button:hover{background:#eaf0ec}
+aside button[aria-pressed=true]{color:#105944;background:#daede4;font-weight:650}
+aside .num{font:13px var(--mono);color:#687b76}
+aside [aria-pressed=true] .num{color:var(--green)}
+hr{border:0;border-top:1px solid var(--line);margin:14px 8px}
+.catpick{display:none}
+#controls{position:sticky;top:0;background:var(--surface);z-index:3;padding:12px 0 18px;margin-top:-12px}
+.finder{flex-wrap:wrap;gap:10px}
+.search{display:flex;align-items:center;gap:10px;padding:0 13px;height:40px;background:#fff;border:1px solid #ccd7d0;border-radius:8px;flex:1 1 250px;color:#708580}
+.search:focus-within{border-color:var(--green);box-shadow:0 0 0 3px #11695510}
+.search input{background:none;flex:1;border:0;min-width:0;outline:none;font-size:14px;color:var(--ink)}
+.search input::placeholder{color:#82928e}
+kbd{font:13px var(--mono);padding:1px 6px;border-radius:4px;border:1px solid var(--line)}
+.switch{padding:3px;background:#e5ebe6;border-radius:8px;gap:3px}
+.switch button{padding:6px 10px;min-height:32px;border:0;color:var(--muted);background:transparent;border-radius:6px}
+.switch button[aria-pressed=true]{background:#fff;color:#185f4e;box-shadow:0 1px 4px #0f382419;font-weight:600}
+.heading{margin:3px 0 18px;flex-wrap:wrap}
+.heading h2{font-size:24px;letter-spacing:-.03em}
+.heading .row{align-items:baseline;gap:10px}
+#count{font:15px var(--mono);color:#637873}
+.bare{padding:4px 2px;border:none;color:var(--green);background:transparent}
+#cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.entry{display:flex;flex-direction:column;gap:0;justify-content:flex-start;border-radius:13px;isolation:isolate;overflow:hidden;padding:0;text-align:left;align-items:stretch;min-width:0;box-shadow:0 2px 3px #2b403404;background:white}
+.entry:hover{background:white;border-color:#8dafa0;box-shadow:0 4px 12px #2b40340d}
+.paper{background-color:#eff3f0;background-image:linear-gradient(#426f5709 1px,transparent 1px),linear-gradient(90deg,#426f5709 1px,transparent 1px);background-size:22px 22px;background-position:center;position:relative}
+.thumb{aspect-ratio:1.43;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.thumb img{display:block;width:100%;height:100%;object-fit:contain;color:transparent;transition:transform .2s}
+.thumb img:not([src]){visibility:hidden}
+.entry:hover img{transform:scale(1.045)}
+.serial{font:12px var(--mono);color:#627770;letter-spacing:.04em;position:absolute;top:12px;left:13px}
+.expand{position:absolute;top:10px;right:10px;opacity:0;padding:5px;background:#ffffffdc;border-radius:6px;display:flex}
+.entry:hover .expand,.entry:focus-visible .expand{opacity:1}
+.info{padding:14px 17px 13px;display:flex;flex-direction:column;flex:1;min-width:0}
+.info strong{font-size:17px;font-weight:650;letter-spacing:.01em}
+.en{display:block;color:var(--muted);margin:2px 0 12px;line-height:1.35;font-size:13px}
+.specs{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;padding-top:11px;border-top:1px solid #edf0ec;color:#5b726b;font-size:12px}
+.dims{font:13px var(--mono);white-space:nowrap}
+.id{font:12px/1.45 var(--mono);word-break:break-all}
+.info .id{display:none}
+#cards.list{display:flex;flex-direction:column;gap:6px}
+.list .entry{display:grid;grid-template-columns:110px 1fr;align-items:center}
+.list .info{display:grid;grid-template-columns:minmax(160px,1fr) minmax(140px,1.25fr) 160px;gap:18px;align-items:center;padding:9px 17px}
+.list .info .id{display:block;color:#496062}
+.list .specs{flex-direction:column;align-items:end;gap:3px;border:0;padding:0;margin:0}
+.list .en{margin:0}
+.list .serial{top:3px;left:4px;font-size:10px}
+.list .info strong{font-size:15px}
+.list .expand{display:none}
+[hidden]{display:none!important}
+#empty{text-align:center;padding:70px 0}
+footer{margin:22px 0;padding-top:18px;border-top:1px solid var(--line)}
+#up{position:fixed;right:14px;bottom:18px;padding:10px;box-shadow:0 2px 8px #17322c19;z-index:4}
+dialog{border:none;padding:0;background:#fff;color:var(--ink);width:min(1120px,95%);max-width:none;max-height:94dvh;border-radius:16px;box-shadow:0 20px 90px #0b282933}
+dialog::backdrop{background:#112d2ab5;backdrop-filter:blur(3px)}
+body:has(dialog[open]){overflow:hidden}
+.bar{padding:13px 20px;border-bottom:1px solid var(--line)}
+.bar button{padding:7px 10px}
+.bar .actions{gap:6px}
+#where{font:14px var(--mono);color:#446058}
+.detail{display:grid;grid-template-columns:minmax(0,1fr) 324px;min-height:460px}
+.viewer{padding:15px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;min-width:0}
+.viewer canvas{display:block;max-width:100%;height:auto;max-height:58dvh;aspect-ratio:1.25;width:auto}
+#angles{flex-wrap:wrap;justify-content:center}
+#angles button{font-size:13px}
+#layerbar{width:min(96%,540px);display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px}
+#level{width:100%;accent-color:var(--green)}
+#hover{grid-column:1/-1;text-align:center;font:13px/1.4 var(--mono);min-height:23px}
+.properties{padding:24px;overflow:auto;max-height:calc(94dvh - 68px);border-left:1px solid var(--line)}
+.properties h2{font-size:22px}
+.properties .en{font-size:15px}
+.properties .id{color:#254c40}
+dl{display:grid;grid-template-columns:auto 1fr;gap:9px 12px;margin:20px 0}
+dd{text-align:right;margin:0}
+dt{color:var(--muted)}
+.badge{display:inline-block;color:#19624d;background:#e4f2e9;padding:3px 8px;font-size:12px;border-radius:5px}
+.tagged{display:flex;gap:6px;flex-wrap:wrap}
+summary{cursor:pointer;font-weight:600;padding:10px 0}
+#materials{font-size:13px}
+#materials .space{padding:4px 0}
+@media(min-width:1530px){#cards{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:1150px){main{grid-template-columns:170px minmax(0,1fr);gap:20px}.info{padding:11px}.specs{font-size:11px}.dims{font-size:12px}#cards{gap:12px}.list .info{grid-template-columns:1fr 1fr 130px}}
+@media(max-width:1000px){aside{display:none}main{display:block}.catpick{display:block}.search{flex-basis:100%}.detail{grid-template-columns:minmax(0,1fr) 280px}.properties{padding:18px}}
+@media(max-width:780px){#cards{grid-template-columns:repeat(2,minmax(0,1fr))}.version,.note{display:none}.detail{display:block}.properties{max-height:none;border:0}.bar{position:sticky;top:0;background:#fff;z-index:1}.list .info{grid-template-columns:1fr 130px;gap:4px}.list .info .id{grid-column:1/-1}.list .specs{grid-column:2;grid-row:1}.viewer canvas{width:100%;max-height:none}.finder{gap:6px}select{padding:6px 10px}.switch button{padding:5px 9px}}
+@media(max-width:590px){header>div{height:61px}.brand,.divider,#resetTop,.export-label,.switch svg,.heading .note,kbd{display:none}h1{font-size:17px}.row{gap:8px}main{padding-top:14px}#controls{position:static;padding-bottom:12px;margin-top:0;padding-top:0}.heading h2{font-size:19px}.heading{margin-bottom:12px}.finder select{flex:1;min-width:0;font-size:13px;padding:5px}.switch{margin-left:auto}.switch button{font-size:13px;padding:4px 7px}.info strong{font-size:14px}.info .en{font-size:12px;overflow-wrap:anywhere}.specs{align-items:start;flex-direction:column;gap:3px}.serial{font-size:10px;left:6px;top:6px}.list .entry{grid-template-columns:86px 1fr}.list .info{display:block;padding:8px 10px}.list .info .id{margin-top:5px;font-size:11px}.list .specs{display:none}.bar{padding:10px}.bar b{display:none}.viewer{padding:10px 4px}.entry{border-radius:9px}#cards{gap:9px}#where{font-size:12px}}
+@media print{header>div{height:45px}aside,#controls,.actions,#up,.note,.heading button{display:none}main{display:block;width:100%;padding:0}#cards{grid-template-columns:repeat(3,1fr);gap:8px}.entry{break-inside:avoid}.thumb{aspect-ratio:1.55}.info{padding:6px}.info strong{font-size:12px}.en{font-size:10px;margin:2px 0}.specs{padding-top:4px;font-size:10px}.paper{print-color-adjust:exact}}
+@media(max-width:590px){
+  .finder{display:grid;grid-template-columns:1fr 1fr}
+  .search{grid-column:1/-1}
+  .finder select{width:100%;padding:5px 9px;height:35px}
+  #layout{grid-column:1/-1;width:100%;margin:2px 0 0}
+  #layout button{flex:1}
+  #layout svg{display:block}
+  #angles{margin:0}
+}
+</style>
+</head>
+<body>
+<header><div>
+<div class="row">
+<svg width="38" height="42" viewBox="0 0 38 42" aria-hidden="true"><path fill="#1b795f" d="M2 11 19 21V41L2 31Z"/><path fill="#134a40" d="M36 11 19 21V41L36 31Z"/><path fill="#a1d4a4" d="M2 11 19 1 36 11 19 21Z"/><path fill="#5cb592" d="M2 11 19 21V27L12 23V27L7 24V19L2 16Z"/><path fill="#387f69" d="M36 11 19 21V27L25 23V29L30 26V20L36 17Z"/></svg>
+<span class="brand">MC-VLN</span><i class="divider"></i><h1>建筑与场景图鉴</h1></div>
+<div class="actions"><span class="sub version">Minecraft Java　1.16.5</span>
+<button id="export" title="导出筛选结果为 CSV" aria-label="导出清单"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span class="export-label">导出清单</span></button></div>
+</div></header>
+<main>
+<aside><h2>模板来源</h2><div id="sourceNav"></div><hr><h2>结构分类</h2><div id="categoryNav"></div></aside>
+<div>
+<div id="controls">
+<div class="finder">
+<label class="search"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m16 16 5.5 5.5"/></svg><input type="search" id="query" aria-label="搜索结构" placeholder="搜索中文名、英文名、编号或模板 ID" autocomplete="off"><kbd>/</kbd></label>
+<select id="source" class="catpick" aria-label="模板来源"></select>
+<select id="category" class="catpick" aria-label="结构分类"></select>
+<select id="style" aria-label="建筑风格"></select><select id="tier" aria-label="模板用途"></select>
+<div id="layout" class="switch">
+<button aria-pressed="true"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 1h5v5H1zM10 1h5v5h-5zM1 10h5v5H1zM10 10h5v5h-5z"/></svg>图鉴</button>
+<button aria-pressed="false"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>列表</button></div></div>
+</div>
+<div class="space heading"><div class="row"><h2 id="heading">全部结构</h2><span id="count" aria-live="polite"></span></div><div class="row"><span class="sub note">尺寸按 X × Y × Z 排列，单位为格</span><button class="bare" id="reset" hidden>清除筛选</button></div></div>
+<div id="cards"></div>
+<div id="empty" hidden><p>没有匹配的结构</p><button class="bare" id="clear">查看全部</button></div>
+<footer class="sub">图鉴依据发布库的 NBT 方块数据绘制。路网预留组件不参与路侧采样。植物、透明材质和部分方块实体采用近似显示。编号仅用于本图鉴。</footer>
+</div></main>
+<noscript>请在支持 JavaScript 的浏览器中打开这份离线图鉴。</noscript>
+<button id="up" aria-label="回到顶部" title="回到顶部" hidden><svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.8" fill="none"><path d="M10 18V3M3 10l7-7 7 7"/></svg></button>
+<dialog id="detail" aria-labelledby="title">
+<div class="space bar"><div class="row"><b>结构详图</b><span id="where"></span></div><div class="actions"><button id="prev">← 上一个</button><button id="next">下一个 →</button><button id="close" aria-label="关闭">✕</button></div></div>
+<div class="detail">
+<div class="paper viewer">
+<div class="switch" id="angles"><button aria-pressed="true">等轴图</button><button>正视图</button><button>侧视图</button><button>俯视图</button><button>分层图</button></div>
+<canvas id="drawing" width="1500" height="1200"></canvas>
+<div class="row" id="turnbar"><button id="rotate">旋转 90°</button><span class="sub" id="direction"></span></div>
+<div id="layerbar" hidden><label for="level" id="levelLabel"></label><input type="range" id="level" min="0" step="1"><button id="floor">入口层</button><div id="hover"></div></div>
+</div>
+<div class="properties">
+<h2 id="title"></h2><p class="en" id="english"></p><div class="tagged" id="tags"></div>
+<dl id="facts"></dl><hr>
+<div class="space"><b>模板 ID</b><button class="bare" id="copy">复制</button></div><p id="id" class="id"></p><hr>
+<details id="blocks"><summary id="summary"></summary><div id="materials"></div></details>
+</div></div></dialog>
+<script>
+"use strict";
+const db=/* ATLAS */;
+/* RENDERER */
+const $=id=>document.getElementById(id);
+const items=db.items, groups=["source","category","style","tier"], modal=$("detail");
+const ord=n=>String(n).padStart(3,"0");
+const dims=m=>m.size.join(" × ");
+const choices={source:"全部来源",category:"全部分类",style:"全部风格",tier:"全部用途"};
+let shown=[], current, view="iso", turn=0, plan=null;
+function pressed(node,i){
+  [...node.children].forEach((b,j)=>b.setAttribute("aria-pressed",i===j));
+}
+const scratch=document.createElement("canvas");
+scratch.width=680;scratch.height=476;
+const queue=new Set();
+let job;
+function thumbnail(m){
+  if(!m.thumbnail){
+    renderModel(scratch,m);
+    m.thumbnail=scratch.toDataURL("image/webp",.93);
+  }
+  m.img.src=m.thumbnail;
+}
+function flush(){
+  const start=performance.now();
+  for(const m of queue){
+    queue.delete(m);
+    if(!m.thumbnail&&m.button.isConnected)thumbnail(m);
+    if(performance.now()-start>10)break;
+  }
+  job=queue.size?requestAnimationFrame(flush):null;
+}
+const observer=new IntersectionObserver(entries=>{
+  for(const e of entries){
+    const m=items[Number(e.target.dataset.index)];
+    if(e.isIntersecting&&!m.thumbnail)queue.add(m);
+    else queue.delete(m);
+  }
+  if(!job&&queue.size)job=requestAnimationFrame(flush);
+},{rootMargin:"700px 0px"});
+function prepare(m,index){
+  m.index=index;
+  m.num=ord(index+1);
+  m.source=m.id.startsWith("minecraft:")?"原版结构":"自定义结构";
+  m.category=m.cat;
+  m.search=[m.num,m.zh,m.en,m.id,m.family,m.category,m.tier,m.style,m.source].join(" ").toLowerCase();
+  const el=m.button=document.createElement("button");
+  el.className="entry";el.dataset.index=index;
+  el.innerHTML='<span class="paper thumb"><img alt=""><span class="serial"></span><span class="expand"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 10v3h3m4-10h3v3M3 13l10-10"/></svg></span></span><span class="info"><span><strong></strong><span class="en"></span></span><span class="id"></span><span class="specs"><span class="meta"></span><span class="dims"></span></span></span>';
+  const get=selector=>el.querySelector(selector);
+  m.img=get("img");
+  m.img.alt=m.zh+"结构图";
+  get(".serial").textContent="#"+m.num;
+  get("strong").textContent=m.zh;
+  get(".en").textContent=m.en;
+  get(".id").textContent=m.id;
+  get(".dims").textContent=dims(m);
+  get(".meta").textContent=(m.tier==="路网预留"?m.tier:m.cat)+" · "+m.style;
+  el.title=m.id;
+  el.onclick=()=>show(m,true);
+  return m;
+}
+function setupFilters(){
+  items.forEach(prepare);
+  for(const key of groups){
+    const nav=$(key+"Nav"),sel=$(key);
+    const values=["",...new Set(items.map(m=>m[key]))];
+    for(const value of values){
+      const name=value||choices[key];
+      sel.add(new Option(name,value));
+      if(!nav)continue;
+      const btn=document.createElement("button"),label=document.createElement("span"),n=document.createElement("span");
+      label.textContent=name;n.className="num";btn.append(label,n);btn.dataset.value=value;
+      btn.onclick=()=>{sel.value=sel.value===value?"":value;if(key==="source")$("category").value="";filter()};
+      nav.append(btn);
+    }
+    sel.onchange=()=>{if(key==="source")$("category").value="";filter()};
+  }
+  $("query").oninput=()=>filter();
+  $("reset").onclick=$("clear").onclick=()=>{
+    for(const key of groups)$(key).value="";
+    $("query").value="";filter();
+  };
+}
+function filter(top=true){
+  const query=$("query").value.toLowerCase().trim().replace(/^#/,"").split(/\s+/);
+  const matches=(m,skip)=>groups.every(k=>k===skip||!$(k).value||$(k).value===m[k])
+      &&query.every(q=>m.search.includes(q));
+  shown=items.filter(m=>matches(m));
+  for(const key of ["source","category"]){
+    const nav=$(key+"Nav");
+    pressed(nav,$(key).selectedIndex);
+    const possible=items.filter(m=>matches(m,key));
+    for(const b of nav.children){
+      const n=possible.filter(m=>!b.dataset.value||m[key]===b.dataset.value).length;
+      b.lastChild.textContent=n;
+      b.hidden=key==="category"&&n===0&&b.dataset.value&&$(key).value!==b.dataset.value;
+    }
+  }
+  $("heading").textContent=$("category").value||$("source").value||"全部结构";
+  $("count").textContent=shown.length+" 项";
+  $("empty").hidden=!!shown.length;
+  $("reset").hidden=!groups.some(k=>$(k).value)&&!$("query").value;
+  queue.clear();observer.disconnect();
+  $("cards").replaceChildren(...shown.map(m=>m.button));
+  for(const m of shown)if(!m.thumbnail)observer.observe(m.button);
+  if(top)scrollTo(0,0);
+}
+function redraw(){
+  pressed($("angles"),["iso","front","side","top","layer"].indexOf(view));
+  const layer=Number($("level").value);
+  $("layerbar").hidden=view!=="layer";$("turnbar").hidden=view==="layer";
+  const dir=["南","东","北","西"][(turn+(view==="side"?1:0))%4];
+  $("direction").textContent=view==="top"?"图下方为"+dir:"从"+dir+"侧观察";
+  $("levelLabel").textContent="Y = "+layer;
+  $("hover").textContent="左上角为原点，横轴 X，纵轴 Z";
+  $("drawing").setAttribute("aria-label",current.zh+" · "+$("angles").querySelector('[aria-pressed="true"]').textContent);
+  plan=renderModel($("drawing"),current,view,turn,layer);
+}
+function show(m,initial){
+  current=m;
+  turn=m.face;
+  if(initial)view="iso";
+  const pos=shown.indexOf(m);
+  $("where").textContent="#"+m.num+"　·　"+(pos+1)+" / "+shown.length;
+  $("title").textContent=m.zh;
+  $("english").textContent=m.en;
+  $("id").textContent=m.id;
+  $("copy").textContent="复制";
+  $("tags").replaceChildren(...[m.source,m.cat,m.tier].map(t=>{
+    const tag=document.createElement("span");tag.className="badge";tag.textContent=t;return tag;
+  }));
+  const {counts,vox}=unpack(m);
+  $("facts").replaceChildren();
+  for(const [key,value] of [
+    ["尺寸 X × Y × Z",dims(m)],["建筑风格",m.style],["方块数量",vox.length.toLocaleString("zh-CN")],
+    ["局部对齐高度","Y = "+m.y],["入口朝向",m.entry?["南 +Z","东 +X","北 −Z","西 −X"][m.face]:"未标注"],
+    ...(m.entry?[["入口坐标",m.entry.join(", ")]]:[])]){
+    const dt=document.createElement("dt"),dd=document.createElement("dd");
+    dt.textContent=key;dd.textContent=value;$("facts").append(dt,dd);
+  }
+  $("summary").textContent="材料明细 · "+counts.length+" 种";
+  $("materials").replaceChildren(...counts.map(([name,n])=>{
+    const row=document.createElement("div"),qty=document.createElement("span");
+    row.className="space";qty.className="dims";qty.textContent=n;row.append(name,qty);return row;
+  }));
+  $("blocks").open=false;
+  $("level").max=m.size[1]-1;
+  $("level").value=m.y;
+  $("floor").textContent="对齐层";
+  if(!modal.open)modal.showModal();
+  modal.scrollTop=0;document.querySelector(".properties").scrollTop=0;
+  redraw();
+}
+function step(n){
+  show(shown[(shown.indexOf(current)+shown.length+n)%shown.length],false);
+}
+$("prev").onclick=()=>step(-1);$("next").onclick=()=>step(1);
+$("close").onclick=()=>modal.close();
+modal.onclick=e=>{if(e.target===modal)modal.close()};
+$("rotate").onclick=()=>{turn=(turn+1)%4;redraw()};
+[...$("angles").children].forEach((b,i)=>b.onclick=()=>{view=["iso","front","side","top","layer"][i];redraw()});
+$("level").oninput=redraw;
+$("floor").onclick=()=>{$("level").value=current.y;redraw()};
+$("drawing").onpointermove=$("drawing").onclick=e=>{
+  if(!plan)return;
+  const canvas=$("drawing"),rect=canvas.getBoundingClientRect();
+  const x=Math.floor(((e.clientX-rect.left)*canvas.width/rect.width-plan.X)/plan.k);
+  const z=Math.floor(((e.clientY-rect.top)*canvas.height/rect.height-plan.Y)/plan.k);
+  if(x<0||z<0||x>=current.size[0]||z>=current.size[2])return;
+  const y=Number($("level").value),cell=plan.cells.get(coordKey(x,y,z));
+  $("hover").textContent="("+[x,y,z].join(", ")+")　"+(cell?cell.zh+" · "+cell.name.split("[")[0]:"空位");
+};
+$("copy").onclick=async()=>{
+  try{
+    await navigator.clipboard.writeText(current.id);$("copy").textContent="已复制";
+  }catch{
+    const r=document.createRange();r.selectNodeContents($("id"));getSelection().removeAllRanges();getSelection().addRange(r);
+    $("copy").textContent="按 Ctrl+C 复制";
+  }
+};
+[...$("layout").children].forEach((b,i)=>b.onclick=()=>{
+  $("cards").classList.toggle("list",i===1);pressed($("layout"),i);scrollTo(0,0);
+});
+$("up").onclick=()=>scrollTo(0,0);
+window.onscroll=()=>$("up").hidden=scrollY<700;
+window.onbeforeprint=()=>shown.forEach(thumbnail);
+document.onkeydown=e=>{
+  if(modal.open){
+    if(e.target===$("level"))return;
+    if(e.key==="ArrowLeft")step(-1);
+    if(e.key==="ArrowRight")step(1);
+  }else if(e.key==="/"&&e.target!==$("query")){e.preventDefault();$("query").focus()}
+};
+$("export").onclick=()=>{
+  const rows=[["编号","中文名","英文名","模板 ID","来源","分类","风格","用途","X","Y","Z","对齐高度"],
+    ...shown.map(m=>["#"+m.num,m.zh,m.en,m.id,m.source,m.cat,m.style,m.tier,...m.size,m.y])];
+  const csv=rows.map(row=>row.map(s=>'"'+String(s).replaceAll('"','""')+'"').join(",")).join("\r\n");
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob(["\ufeff",csv],{type:"text/csv;charset=utf-8"}));
+  a.download="MC-VLN_结构清单_"+shown.length+".csv";a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+};
+texturesReady.then(()=>{setupFilters();filter(false)}).catch(e=>{
+  $("cards").textContent="结构图载入失败，"+e.message;console.error(e);
+});
+</script>
+</body>
+</html>

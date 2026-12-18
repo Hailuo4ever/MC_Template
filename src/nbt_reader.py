@@ -156,11 +156,47 @@ def _navigation(size, grid, blocks, palette, names, palette_field, use_street_li
     return infer_navigation(size, cells, doors, jigsaws, use_street_links)
 
 
-def read_structure_stats(stream: BinaryIO, *, use_street_links: bool = True) -> dict:
+def _check_custom(root, size, palettes, grid):
+    from .worldgen.block_registry import blocks_motion
+    from .worldgen.rotator import parse_block_state, FORBIDDEN
+
+    if (root.get("DataVersion") != 2586 or max(size) > 48 or "BuilderMCP" in root
+            or root.get("entities") != [] or len(grid) != len(root["blocks"])):
+        raise ValueError("expected a normalized, entity-free 1.16.5 structure within 48 blocks per axis")
+    prohibited = FORBIDDEN | {"minecraft:barrier", "minecraft:command_block",
+                              "minecraft:chain_command_block", "minecraft:repeating_command_block"}
+    for palette in palettes:
+        for tag in palette:
+            name = str(tag["Name"])
+            props = tag.get("Properties", {})
+            blocks_motion(name, props)
+            if name in prohibited and name != "minecraft:jigsaw":
+                raise ValueError(f"forbidden block: {name}")
+            if name in ("minecraft:water", "minecraft:lava") and props.get("level", "0") != "0":
+                raise ValueError(f"flowing fluid: {name}")
+    for block in root["blocks"]:
+        jigsaw = palettes[0][int(block["state"])]["Name"] == "minecraft:jigsaw"
+        if jigsaw and block.get("nbt", {}).get("id") != "minecraft:jigsaw":
+            raise ValueError("missing jigsaw block entity")
+        if "nbt" not in block:
+            continue
+        tag = block["nbt"]
+        if "LootTable" in tag or "LootTableSeed" in tag:
+            raise ValueError("random loot is not supported")
+        if jigsaw:
+            name, props = parse_block_state(str(tag.get("final_state", "")))
+            blocks_motion(name, props)
+            if name in prohibited:
+                raise ValueError(f"forbidden final state: {name}")
+
+
+def read_structure_stats(stream: BinaryIO, *, use_street_links: bool = True, custom: bool = False) -> dict:
     root = _read_root(stream)
     size = _size(root)
     palettes = _palettes(root)
     grid = _final_grid(root, size, palettes)
+    if custom:
+        _check_custom(root, size, palettes, grid)
     blocks = root["blocks"]
     states = Counter(int(blocks[i]["state"]) for i in grid.values())
     entities = root.get("entities")

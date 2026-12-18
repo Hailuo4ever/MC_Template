@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MC-VLN · 结构审阅</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f5f0;color:#1b2d29;font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1550px;margin:auto;padding:3vw}
+header,.bar,nav,.pick{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.bar{justify-content:space-between;margin-bottom:18px}
+header{padding-bottom:15px;border-bottom:1px solid #c5cec7}
+h1,h2,p{margin:0} h1{font-size:22px;letter-spacing:.02em} h2{font-size:clamp(22px,2.7vw,38px);line-height:1.3}
+small,footer{color:#59706a;font-size:13px}
+select,button{border:1px solid #c6d2cb;border-radius:7px;background:#fff;padding:9px 13px;font:inherit;color:inherit;cursor:pointer}
+[aria-pressed=true],button:hover{color:white;background:#1c5c49;border-color:#1c5c49}
+#family{max-width:min(88vw,330px)}
+section{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));margin:22px 0}
+article{border:1px solid #dbe0da;border-radius:12px;overflow:hidden;background:#fff}
+canvas{display:block;width:100%;aspect-ratio:1;background:radial-gradient(ellipse at 45% 35%,#f3f8fa,#d9e4e6);image-rendering:auto}
+.info{padding:16px 18px}
+code{font-size:13px;overflow-wrap:anywhere;color:#46605a}
+strong{font-size:16px}
+.info p{margin:6px 0 10px}
+footer{margin-top:18px}
+</style>
+<main>
+<header><h1>MC-VLN　结构审阅</h1><small id="count"></small></header>
+<div class="bar">
+<div class="pick"><select id="phase" aria-label="筛选批次">
+<option value="0">全部批次</option><option value="1">01 · 核心建筑</option>
+<option value="2">02 · 建筑与街景</option><option value="3">03 · 交通与自然</option>
+</select><select id="family" aria-label="选择类别"></select></div>
+<nav id="views"><button aria-pressed="true">等轴</button><button>正面</button><button>右侧</button><button>俯视</button></nav>
+</div>
+<div class="bar"><h2 id="title"></h2><nav><button id="prev">← 上一类</button><button id="next">下一类 →</button></nav></div>
+<section id="cards"></section>
+<footer>本地 NBT 简化预览 · 取材自 1.16.5 JAR。楼梯、植物、玻璃和连接件等仅作近似显示。标为 inline 的结构只用于路网拼接预留。</footer>
+</main>
+<script>
+const db = /* DATA */;
+const $=id=>document.getElementById(id);
+let groups, view=0;
+const images={};
+const ready=Promise.all(Object.entries(db.textures).map(([key,data])=>{
+  const img=new Image();
+  img.src='data:image/png;base64,'+data;
+  images[key]=img;
+  return img.decode();
+}));
+function draw(canvas,m){
+  const ctx=canvas.getContext('2d'), S=canvas.width=canvas.height=900;
+  ctx.imageSmoothingEnabled=false;
+  const [w,h,d]=m.size, src=atob(m.data), voxels=[], grid=new Map();
+  const key=(x,y,z)=>x+64*(y+64*z);
+  for(let i=0;i<src.length;i+=5){
+    const x=src.charCodeAt(i), y=src.charCodeAt(i+1), z=src.charCodeAt(i+2);
+    const id=src.charCodeAt(i+3)+256*src.charCodeAt(i+4);
+    grid.set(key(x,y,z),id);
+    voxels.push({x,y,z,id});
+  }
+  const proj=[
+    [[.866,.5],[0,-1],[-.866,.5],(x,y,z)=>x+y+z],
+    [[1,0],[0,-1],[0,0],(x,y,z)=>z],
+    [[0,0],[0,-1],[-1,0],(x,y,z)=>x],
+    [[1,0],[0,0],[0,1],(x,y,z)=>y]
+  ][view];
+  const [X,Y,Z,depth]=proj, scale=Math.min(S*.87/(w*X[0]-d*Z[0]),S*.87/(w*X[1]-h*Y[1]+d*Z[1]));
+  function project(x,y,z){
+    x-=w/2; y-=h/2; z-=d/2;
+    return [S/2+scale*(x*X[0]+y*Y[0]+z*Z[0]),S/2+scale*(x*X[1]+y*Y[1]+z*Z[1])];
+  }
+  function face(texture,p,q,r,shade,alpha){
+    const u=project(...p),a=project(...q),b=project(...r);
+    ctx.setTransform(a[0]-u[0],a[1]-u[1],b[0]-u[0],b[1]-u[1],...u);
+    ctx.globalAlpha=alpha;
+    const img=images[texture];
+    if(img) ctx.drawImage(img,0,0,img.width,img.width,-.004,-.004,1.008,1.008);
+    else {ctx.fillStyle='#8a9997';ctx.fillRect(0,0,1,1)}
+    if(/leaves|grass_block_top|water_still/.test(texture)){
+      ctx.fillStyle=texture==='water_still'?'#2287dfaa':'#62a63599';
+      ctx.fillRect(0,0,1,1);
+    }
+    if(shade){ctx.fillStyle='rgba(14,26,41,'+shade+')';ctx.fillRect(0,0,1,1)}
+  }
+  const thin=/glass|pane|bars|fence|wall|lantern|leaves|_door|chain|slab|torch|stairs|ladder|flower|tulip/;
+  function visible(x,y,z){
+    const n=grid.get(key(x,y,z));
+    return n===undefined||thin.test(db.materials[n][0]);
+  }
+  voxels.sort((a,b)=>depth(a.x,a.y,a.z)-depth(b.x,b.y,b.z));
+  for(const {x,y,z,id} of voxels){
+    const [name,side,top]=db.materials[id];
+    let l=x,r=x+1,f=z+1,b=z,lo=y,t=y+1;
+    if(name.includes('_slab')) name.includes('type=top')?lo+=.5:t-=.5;
+    if(/_door|ladder/.test(name))b+=.82;
+    if(/lantern|_fence|_wall|chain|iron_bars|torch|bamboo|bell/.test(name)){
+      const pad=name.includes('chain') ? .40 : .26;
+      if(!/east=true|west=true/.test(name)){l+=pad;r-=pad}
+      if(!/north=true|south=true/.test(name)){b+=pad;f-=pad}
+    }
+    const alpha=name.includes('glass') ? .58 : 1;
+    if((!view||view===1)&&visible(x,y,z+1))face(side,[l,t,f],[r,t,f],[l,lo,f],.06,alpha);
+    if((!view||view===2)&&visible(x+1,y,z))face(side,[r,t,f],[r,t,b],[r,lo,f],.25,alpha);
+    if((!view||view===3)&&visible(x,y+1,z))face(top,[l,t,b],[r,t,b],[l,t,f],0,alpha);
+  }
+}
+function render(){
+  const g=groups[$('family').selectedIndex];
+  $('title').textContent=g.name[0].toUpperCase()+g.name.slice(1);
+  $('cards').replaceChildren();
+  g.items.forEach((m,i)=>{
+    const article=document.createElement('article'), canvas=document.createElement('canvas');
+    const info=document.createElement('div');
+    info.className='info';
+    info.innerHTML='<strong>0'+(i+1)+'　'+m.style+'</strong><p>'+m.size.join(' × ')+'　·　Y = '+m.ground+'　·　'+m.tier+'</p>';
+    const code=document.createElement('code');code.textContent=m.id;info.append(code);
+    article.append(canvas,info);$('cards').append(article);
+    draw(canvas,m);
+  });
+}
+function reset(){
+  groups=db.groups.filter(g=>!Number($('phase').value)||g.phase===Number($('phase').value));
+  $('count').textContent='JAVA 1.16.5　 /　'+groups.length+' 类　 /　'+groups.reduce((n,g)=>n+g.items.length,0)+' 个模型';
+  $('family').replaceChildren(...groups.map((g,i)=>new Option(String(i+1).padStart(3,'0')+'　'+g.name,i)));
+  render();
+}
+function move(delta){const s=$('family');s.selectedIndex=(groups.length+s.selectedIndex+delta)%groups.length;render()}
+$('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);
+$('phase').onchange=reset;$('family').onchange=render;
+const buttons=Array.from($('views').children);
+buttons.forEach((button,i)=>button.onclick=()=>{
+  view=i;buttons.forEach((b,j)=>b.setAttribute('aria-pressed',i===j));render()
+});
+document.onkeydown=e=>{
+  if(e.target.tagName==='SELECT'||!groups)return;
+  if(e.key==='ArrowLeft')move(-1);
+  if(e.key==='ArrowRight')move(1);
+};
+ready.then(reset);
+</script>
+</html>

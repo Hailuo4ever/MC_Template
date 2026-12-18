@@ -1,6 +1,46 @@
 # MC-Template
 
-MC-Template 从 Minecraft Java 版 JAR 导出原始结构 NBT 和静态索引，并可从已导出的 1.16.5 模板库生成随机世界。全量索引含 866 个模板，其中 188 个满足原有 `standalone_candidate` 条件。地图生成索引按建筑、地标与装饰规则收录 296 个候选，共用全量库的 NBT 文件。
+MC-Template 从 Minecraft Java 1.16.5 的 866 个原版结构中保留 184 个，合入 258 个 `mcvln:*` 自定义结构。默认库共 442 个 NBT。其中 430 个可供地图生成器采样，另 12 个 `road_structure/inline_*` 组件留待路网拼接使用。
+
+## 扩展库与本地审阅
+
+[建筑与场景总清单](output/review/MC-VLN_结构总清单.html) 将原版和自定义结构放在同一个离线 HTML 文件中。可按中文名、英文名、编号或模板 ID 搜索，点击结构查看多角度大图与逐层平面图。要从发布库更新图鉴，在项目根目录运行 `python -m tools.structure_forge.atlas`，需要本地的 1.16.5 JAR。编号只用于图鉴，和其他数据关联时请使用模板 ID。
+
+| 批次 | 覆盖范围 | 模型数 |
+|---|---|---:|
+| 第一批 | 风车、医院、牌坊等 20 类，每类 3 种形态 | 60 |
+| 第二批 | 46 类建筑和 31 类街景物件，每类 2 种形态 | 154 |
+| 第三批 | 7 类路侧交通结构、9 类自然景观、6 类内嵌道路组件，每类 2 种形态 | 44 |
+
+在仓库根目录使用下列命令。已有发布库时可直接执行最后一行生成[本地预览页](output/review/structures.html)，用方向键切换类别。在等轴、正面、右侧和俯视图中可并排对照同类变体。预览使用 JAR 纹理和简化几何，楼梯、连接件和透明材质以游戏内效果为准。预览文件和生成地图默认不纳入 Git。
+
+```powershell
+python -m tools.structure_forge.build_all
+python main.py build
+python -m tools.structure_forge.review
+```
+
+模型目录见 [catalog.py](tools/structure_forge/catalog.py)。改动生成器后可用 `python -m tools.structure_forge.build_all --family windmill` 只重建风车，再用 `python main.py inject-custom` 刷新发布库。生成器会覆盖同名模型，在编辑器里手动修改过的文件请先另存。编辑器导出的单调色板 NBT 可用 `python -m tools.structure_forge.normalize_nbt <输入文件> <目录中对应的目标文件>` 恢复标准锚点和显式空气。目标文件的路径末尾须与模型目录一致，输入文件版本为 2586，尺寸须与模型匹配。
+
+自定义源文件位于 `assets/custom_structures/data/mcvln/structures/<category>/<subcategory>/<style>_<slug>.nbt`。普通建筑以南侧的 `building_entrance` 对齐脚部高度，小件用 `bottom` 记录原位置的方块态。内嵌道路两端有相对的道路接口，`inline_underpass` 要求 `surface_y >= 10`。普通模板的名称、风格和关键词由路径和 NBT 派生。候选的 `name_en`、`building_ref` 会写入地图清单的建筑实例。
+
+以下命令生成与 MC-VLN 相同的 4×4 方形街区样例，地图在 `output/maps/test_expansion/`。已有同名地图时请更换目录或明确指定 `--overwrite`。
+
+```powershell
+python main.py generate --output-dir output/maps/test_expansion --seed 42 --building-count 60 --topology plaza_grid --theme single_style --style plains --quota '{"windmill":2,"hospital":1,"school":1,"fire_station":1,"supermarket":1,"gas_station":1,"pavilion":2,"clock_tower":1}' --json-stdout
+```
+
+### 城乡布局
+
+原版建筑及装饰属于乡村（`rural`），`mcvln:` 建筑及街景属于城市（`urban`）。所有道路拓扑都支持混合布局。默认的 `--district-layout auto` 根据种子随机选择下列六种布局之一，同一种子可复现相同选择。也可以直接指定布局，例如 `--district-layout rural_north`。
+
+| 分区方式 | 可选布局 |
+| --- | --- |
+| 东西 | `rural_west` 乡村在西，`rural_east` 乡村在东 |
+| 南北 | `rural_north` 乡村在北，`rural_south` 乡村在南 |
+| 中心与外围 | `rural_center` 乡村居中，`urban_center` 城市居中。以原点为中心，按 `max(abs(x), abs(z))` 划分方形区域 |
+
+两区之间至少留出 7 格无建筑的空间，主干道保持连通。混合地图的中央广场为公共路口，原版村庄中心放在乡村区。只有一类主体建筑时，自动装饰也只从该区选取，显式配额仍优先。`manifest.json` 用每个实例的 `district` 标记所属区域，仅在混合地图中用 `world.district_layout` 记录实际布局。缺少该字段的旧地图仍可校验。
 
 ## 环境
 
@@ -33,11 +73,13 @@ python main.py build --jar assets/minecraft.jar --output output
 python main.py verify --output output
 ```
 
-`build` 的默认输入为项目内的 `assets/minecraft.jar`。已有导出目录时，运行 `python main.py filter --output output` 即可离线重建候选索引与元数据。该命令先用 NBT 复核原始索引、摘要和原始统计，也支持升级仅含全量索引的旧库。三个命令的默认输出目录均为 `output/`。
+`build` 默认读取 `assets/minecraft.jar` 和 `assets/custom_structures/`。用 `--custom-dir` 指定另一份自定义源目录，用 `--no-custom` 仅导出精选原版。使用 `python main.py build --all-vanilla --no-custom --output output/vanilla_full` 可另存原版 866 条完整索引。Python 接口 `build(jar_path, directory)` 保留原行为，需显式传入 `prune_vanilla=True` 和 `custom_dir` 才与默认 CLI 一致。
+
+`inject-custom` 不读取 JAR。它保留现有非自定义记录，核对磁盘 NBT 摘要和原始索引摘要，只重新解析有变化的自定义模板，随后校验并发布合并库。删去自定义源文件后刷新，旧发布目录中的对应 NBT 也会移除。若只需从已发布的结构重建候选索引和元数据，运行 `python main.py filter --output output`。这些命令的默认输出目录均为 `output/`。
 
 | 产物 | 内容 |
 |---|---|
-| `structures/<namespace>/<path>.nbt` | JAR 条目的原始压缩字节 |
+| `structures/<namespace>/<path>.nbt` | 对应 JAR 条目或自定义源文件的原始压缩字节 |
 | `templates.json` | 以 `template_id` 字典序升序排列的完整记录数组 |
 | `worldgen_templates.json` | 按同一 ID 顺序保存候选的完整原记录及放置元数据，`structure_path` 指向共用的 NBT |
 | `metadata.json` | `schema_version` 为整数 1。`minecraft_version` 优先取 JAR 内 `version.json` 的 `id`，其次取 `name`，缺少该文件时为 `null`。`jar_sha256` 记录输入文件摘要，`structure_sha256` 按模板 ID 记录原始 NBT 摘要。`template_count` 和 `standalone_candidate_count` 分别为总数和候选数，`category_counts[category]` 和 `subcategory_counts[category][subcategory]` 统计全库分类 |
@@ -62,7 +104,8 @@ python main.py verify-map --map-dir output/maps/demo --json-stdout
 | `--library`、`--output-dir` | 默认从 `output/` 读取候选索引、元数据和结构文件。必须指定地图输出目录。覆盖非空目录需显式启用 `--overwrite` |
 | `--spec` | UTF-8 JSON 请求文件，键名使用下划线，例如 `output_dir`。相对路径从运行目录解析，显式 CLI 参数优先 |
 | `--seed` | 有符号 64 位整数。省略时生成非负 63 位种子，回执和清单均保存实际值 |
-| `--topology` | `auto`（默认）、`crossroads`（十字街）、`plaza_hub`（广场）、`multi_cluster`（多聚落） |
+| `--topology` | `auto`（默认）在 `crossroads`（十字街）、`plaza_hub`（广场）、`multi_cluster`（多聚落）中选择。显式指定 `plaza_grid` 生成 1×1 到 4×4 的方形街区 |
+| `--district-layout` | `auto`（默认）按种子选择城乡相对位置，也可指定六种[城乡布局](#城乡布局)之一 |
 | `--theme`、`--style` | 主题可取 `auto`（默认）、`single_style`、`mixed_style`、`frontier_abandoned`、`landmark_expedition`。主风格可指定 `plains`、`desert`、`savanna`、`snowy`、`taiga` |
 | `--building-count`、`--quota` | 主体数量默认 10，范围 1–60。配额为关键词到非负整数的 JSON 对象，优先于主题，配额总数可抬高目标至最多 60。装饰物单独计数 |
 | `--surface-y`、`--border-margin` | 地表 Y 默认 4，范围 4–200。草地边距默认 16，至少 8 格，最终边界按区块对齐 |
@@ -100,7 +143,7 @@ with np.load(receipt["voxels_path"], allow_pickle=False) as vox:
 
 ## 模板记录契约
 
-每条记录有一个 `template_id`。`structure_path` 相对于索引所在目录，指向 JAR 中原样保留的 gzip NBT。所有 `pos` 和 `size` 均按模板未旋转时的局部 `[x, y, z]` 表示。东为 +X，南为 +Z，上为 +Y。
+每条记录有一个 `template_id`。`structure_path` 相对于索引所在目录，指向发布的 gzip NBT。所有 `pos` 和 `size` 均按模板未旋转时的局部 `[x, y, z]` 表示。东为 +X，南为 +Z，上为 +Y。
 
 ### 网格、计数和调色板
 
@@ -128,18 +171,17 @@ entrances = navigation["entrances"]
 
 `placeable` 检查尺寸三轴是否都在当前放置器的 48 格限制内。`standalone_candidate` 在此基础上选择村屋、农田、畜栏、设施、广场、完整船体和传送门作为独立地标候选。道路、收尾段、实体、装饰、拼装部件以及未知用途仅收录。`selection_reasons` 保留尺寸判定和用途。`allowed_rotations` 的单位为度，允许绕 Y 轴旋转 0、90、180、270 度。实际摆放还需检查目标地形、空间和通路。
 
-每条记录都含布尔字段 `abandoned`。村庄路径中有独立的 `zombie` 目录段时取 `true`，其余取 `false`。废弃变体保留原分类，`standalone_candidate` 为 `false`，筛选理由包含 `abandoned_village_variant`。1.16.5 的 102 条 `village/house` 中，51 条正常村屋可直接采样，另 51 条可用 `abandoned == true` 查询。`minecraft:igloo/top` 为 7×5×8 的地表雪屋，沿用雪屋拼装族的 `igloo/component` 分类。
+默认库排除了废弃村庄、拼装碎片、传送门和沉船。仅在 `--all-vanilla` 模式下保留原版废弃建筑，路径含独立 `zombie` 目录段的村庄模板会带 `abandoned = true`。`frontier_abandoned` 主题在缺少废弃模板时回退到正常核心建筑。自定义模板中只有内嵌道路组件的 `standalone_candidate` 为 `false`。
 
 ### 地图生成候选
 
 | `worldgen_tier` | 数量 | `structure_kind` 与用途 |
 |---|---:|---|
-| `core_building` | 167 | 正常村庄的房屋、设施、农田、畜栏和广场，均为 `complete_building` |
-| `abandoned_building` | 85 | 有地面对齐证据的废弃村庄建筑，均为 `complete_building` |
-| `special_landmark` | 30 | 2 座瞭望塔和 1 座雪屋为 `complete_building`，6 个前哨站配件为 `camp_component`，13 座传送门和 8 艘完整沉船为 `standalone_landmark` |
-| `prop` | 14 | 路灯、花坛等街景装饰，形态为 `prop` |
+| `core_building` | 317 | 167 个原版村庄建筑和 150 个新增建筑、交通及自然景观 |
+| `special_landmark` | 30 | 两座瞭望塔、地表雪屋和 27 个新增地标 |
+| `prop` | 83 | 14 个原版装饰和 69 个新增街景小件 |
 
-`keywords` 是升序去重的精确标签，涵盖层级、形态、类别、用途、风格与废弃状态，以及 `mason`、`smith`、`giant_portal` 等规范化名称。例如 `plains_armorer_house_1` 可按 `facility` 或 `armorer` 检索，`house` 只匹配住宅分类。
+`keywords` 是升序去重的精确标签，涵盖层级、形态、类别、用途、风格与废弃状态，以及 `mason`、`smith`、`windmill` 等规范化名称。例如 `plains_armorer_house_1` 可按 `facility` 或 `armorer` 检索，`house` 只匹配住宅分类。
 
 候选的放置原点取 `origin_y = surface_y + 1 - placement_ground_y`。`placement_ground_source` 记录取值依据，依次查原始高度和高度唯一的 bottom、entrance、feature 拼图。地表雪屋、废弃传送门、完整沉船分别按地板层、基底层、船底龙骨取 1、1、0。离线构建的 `placement_verified` 均为 `false`，游戏内通行性由 MC-VLN 验收。
 

@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from zipfile import ZipFile
 
-from .classifier import worldgen_templates
+from .classifier import is_retained_vanilla, worldgen_templates
 from .extractor import iter_structure_entries, parse_structure_path, read_template, template_record
 
 SCHEMA_VERSION = 1
@@ -28,14 +28,15 @@ def _load_json(path):
         raise ValueError(f"{path}: {exc}") from exc
 
 
-def write_structure_records(templates: Sequence[tuple[dict, bytes]], directory: Path) -> Path:
+def write_structure_records(templates: Sequence[tuple[dict, bytes]], directory: Path, *, reuse=()) -> Path:
     """在指定目录按输入顺序写出原始字节和索引。"""
     directory.mkdir(parents=True, exist_ok=True)
     records = []
     for record, data in templates:
-        destination = directory / record["structure_path"]
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_bytes(data)
+        if Path(record["structure_path"]) not in reuse:
+            destination = directory / record["structure_path"]
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(data)
         records.append(record)
     index = directory / "templates.json"
     _write_json(index, records)
@@ -107,13 +108,16 @@ def _nbt_paths(directory):
 
 
 def _check_fields(label, actual, expected):
+    if (actual.keys() == expected.keys() and
+            json.dumps(actual, sort_keys=True) == json.dumps(expected, sort_keys=True)):
+        return
     for key, value in expected.items():
         # JSON 中 true 与 1 的类型不同，Python 的 == 会将两者视为相等。
         if key not in actual or json.dumps(actual[key], sort_keys=True) != json.dumps(value, sort_keys=True):
             raise ValueError(f"{label}: {key} 与校验值不一致")
 
 
-def _verify_originals(directory, parsed=None):
+def _verify_originals(directory, parsed=None, *, reuse=None, cache=None):
     metadata = _load_json(directory / "metadata.json")
     records = _load_json(directory / "templates.json")
     if not isinstance(metadata, dict) or not isinstance(records, list) or not records:
@@ -130,6 +134,13 @@ def _verify_originals(directory, parsed=None):
     if not isinstance(hashes, dict):
         raise ValueError("metadata.json: 缺少 structure_sha256 映射")
     disk_paths = _nbt_paths(directory)
+    if reuse:
+        disk_paths.update(reuse)
+    # For incremental refresh only, trust the original parsed rows after matching
+    # the saved index digest AND checking every NBT digest below. verify() always reparses.
+    cached_index = cache is not None and "templates_sha256" in metadata
+    if "templates_sha256" in metadata:
+        _check_fields("metadata.json", metadata, {"templates_sha256": _index_digest(records)})
     previous = ""
     seen = set()
     for i, record in enumerate(records):
@@ -152,14 +163,18 @@ def _verify_originals(directory, parsed=None):
         if Path(relative) not in disk_paths:
             raise ValueError(f"{tid}: 缺少 {relative}")
         disk_paths.remove(Path(relative))
-        data = (directory / relative).read_bytes()
+        path = Path(relative)
+        data = reuse[path] if reuse and path in reuse else (directory / relative).read_bytes()
         if hashes.get(tid) != hashlib.sha256(data).hexdigest():
             raise ValueError(f"{tid}: {relative} 的 SHA-256 不一致")
         # 构建时已解析相同摘要的字节，独立 verify 则从落盘原件重建记录。
-        expected = parsed[tid] if parsed is not None else template_record(entry, data)
-        _check_fields(tid, record, expected)
-        if record.keys() != expected.keys():
-            raise ValueError(f"{tid}: 模板字段集合不一致")
+        if not cached_index:
+            expected = parsed[tid] if parsed is not None else template_record(entry, data)
+            _check_fields(tid, record, expected)
+            if record.keys() != expected.keys():
+                raise ValueError(f"{tid}: 模板字段集合不一致")
+        if cache is not None:
+            cache[tid] = record, data
     if disk_paths:
         raise ValueError(f"structures/ 存在未索引文件: {min(disk_paths)}")
     if hashes.keys() != seen:
@@ -189,8 +204,8 @@ def _verify_worldgen(directory, records, metadata):
     _check_fields("metadata.json", metadata, _worldgen_statistics(expected))
 
 
-def _verify(directory, parsed=None):
-    records, metadata = _verify_originals(directory, parsed)
+def _verify(directory, parsed=None, *, reuse=None):
+    records, metadata = _verify_originals(directory, parsed, reuse=reuse)
     _verify_worldgen(directory, records, metadata)
     return metadata
 
@@ -200,11 +215,12 @@ def verify(directory: Path) -> dict:
     return _verify(directory)
 
 
-def _publish(stage, directory, paths=None):
+def _publish(stage, directory, paths=None, *, reuse=()):
     indexes = [Path("worldgen_templates.json"), Path("metadata.json")]
     stale = set()
     if paths is not None:
         stale = _nbt_paths(directory) - paths
+        paths = paths.difference(reuse)
         indexes.insert(0, Path("templates.json"))
     else:
         paths = set()
@@ -229,11 +245,18 @@ def _publish(stage, directory, paths=None):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 os.replace(source, target)
             journal.append((target, backup))
+        # Collect only directories formerly occupied by stale structures. Keep unrelated files.
+        parents = {p for old in stale for p in old.parents if len(p.parts) > 1}
+        for relative in sorted(parents, key=lambda p: -len(p.parts)):
+            folder = directory / relative
+            if not any(folder.iterdir()):
+                folder.rmdir()
     except BaseException:
         for target, backup in reversed(journal):
             if backup is None:
                 target.unlink()
             else:
+                target.parent.mkdir(parents=True, exist_ok=True)
                 os.replace(backup, target)
         raise
 
@@ -259,7 +282,72 @@ def filter_library(directory: Path) -> dict:
         shutil.rmtree(stage)
 
 
-def build(jar_path: Path, directory: Path) -> dict:
+def _index_digest(records):
+    # Independent of line-ending conversion in a Git checkout.
+    return hashlib.sha256(json.dumps(records, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def _custom_entries(custom_dir, cached=None):
+    root = custom_dir / "data" / "mcvln" / "structures"
+    if not root.is_dir():
+        raise ValueError(f"{root}: missing custom structure directory")
+    sources = sorted(root.rglob("*.nbt"))
+    if not sources:
+        raise ValueError(f"{root}: no custom structures")
+    for path in sources:
+        entry = path.relative_to(custom_dir).as_posix()
+        parsed = parse_structure_path(entry)
+        if parsed is None:
+            raise ValueError(f"invalid custom structure: {entry}")
+        tid, _ = parsed
+        data = path.read_bytes()
+        # Older custom indexes mixed candidate fields into the source record.
+        # Reparse these once even when the NBT itself has not changed.
+        if (cached and tid in cached and cached[tid][1] == data
+                and cached[tid][0].keys().isdisjoint({"name_en", "building_ref", "min_surface_y"})):
+            yield cached[tid]
+        else:
+            yield template_record(entry, data), data
+
+
+def _release(stage, directory, templates, version, jar_digest, existing=None):
+    templates.sort(key=lambda pair: pair[0]["template_id"])
+    records = [r for r, _ in templates]
+    parsed = {r["template_id"]: r for r in records}
+    if len(parsed) != len(records):
+        raise ValueError("duplicate template ID across sources")
+    reuse = {Path(r["structure_path"]): data for r, data in templates
+             if existing and r["template_id"] in existing and existing[r["template_id"]][1] == data}
+    write_structure_records(templates, stage, reuse=reuse)
+    metadata = {"schema_version": SCHEMA_VERSION, "minecraft_version": version,
+                "jar_sha256": jar_digest, **_statistics(records),
+                "structure_sha256": {r["template_id"]: hashlib.sha256(data).hexdigest()
+                                     for r, data in templates}}
+    if version == "1.16.5":
+        metadata["templates_sha256"] = _index_digest(records)
+    _write_worldgen(stage, records, metadata)
+    _verify(stage, parsed, reuse=reuse)
+    _publish(stage, directory, {Path(r["structure_path"]) for r in records}, reuse=reuse)
+    return metadata
+
+
+def inject_custom_library(directory: Path, custom_dir: Path) -> dict:
+    """Refresh the mcvln namespace without a JAR, reusing byte-identical, verified records."""
+    stage = directory / ".mc-template-build"
+    stage.mkdir()
+    try:
+        existing = {}
+        _, metadata = _verify_originals(directory, cache=existing)
+        if metadata["minecraft_version"] != "1.16.5":
+            raise ValueError("custom structures require a Minecraft 1.16.5 library")
+        templates = [pair for tid, pair in existing.items() if not tid.startswith("mcvln:")]
+        templates.extend(_custom_entries(custom_dir, existing))
+        return _release(stage, directory, templates, metadata["minecraft_version"], metadata["jar_sha256"], existing)
+    finally:
+        shutil.rmtree(stage)
+
+
+def build(jar_path: Path, directory: Path, *, custom_dir: Path | None = None, prune_vanilla: bool = False) -> dict:
     """同盘暂存并自检，发布失败时回滚本次已修改的文件。"""
     directory.mkdir(parents=True, exist_ok=True)
     stage = directory / ".mc-template-build"
@@ -275,16 +363,12 @@ def build(jar_path: Path, directory: Path) -> dict:
                 templates = [read_template(jar, entry) for entry in iter_structure_entries(jar)]
         if not templates:
             raise ValueError(f"{jar_path}: 未找到原生结构模板")
-        templates.sort(key=lambda pair: pair[0]["template_id"])
-        write_structure_records(templates, stage)
-        records = [r for r, _ in templates]
-        metadata = {"schema_version": SCHEMA_VERSION, "minecraft_version": version,
-                    "jar_sha256": digest.hexdigest(), **_statistics(records),
-                    "structure_sha256": {r["template_id"]: hashlib.sha256(data).hexdigest()
-                                         for r, data in templates}}
-        _write_worldgen(stage, records, metadata)
-        _verify(stage, {r["template_id"]: r for r in records})
-        _publish(stage, directory, {Path(r["structure_path"]) for r in records})
-        return metadata
+        if prune_vanilla:
+            templates = [(r, data) for r, data in templates
+                         if not r["template_id"].startswith("minecraft:") or is_retained_vanilla(r)]
+        # The default pack targets Java 1.16.5 only. Leave unversioned resource JARs alone.
+        if custom_dir is not None and version == "1.16.5":
+            templates.extend(_custom_entries(custom_dir))
+        return _release(stage, directory, templates, version, digest.hexdigest())
     finally:
         shutil.rmtree(stage)

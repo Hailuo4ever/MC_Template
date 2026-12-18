@@ -3,7 +3,12 @@
 from collections import defaultdict
 from dataclasses import dataclass
 
-from .spec import STYLES, THEMES, TOPOLOGIES
+from .spec import LEGACY_TOPOLOGIES, STYLES, THEMES
+
+
+def district(record):
+    """Keep all variants and street furniture with their source collection."""
+    return "urban" if record["template_id"].startswith("mcvln:") else "rural"
 
 
 @dataclass
@@ -20,7 +25,7 @@ def sample(spec, records, rng):
     records = sorted(records, key=lambda r: r["template_id"])
     topology = spec.topology
     if topology == "auto":
-        topology = rng.choice(TOPOLOGIES[:2] if spec.building_count < 6 else TOPOLOGIES)
+        topology = rng.choice(LEGACY_TOPOLOGIES[:2] if spec.building_count < 6 else LEGACY_TOPOLOGIES)
     theme = spec.theme
     if theme == "auto":
         theme = rng.choices(THEMES, weights=(35, 30, 15, 20))[0]
@@ -60,20 +65,23 @@ def sample(spec, records, rng):
 
     slots = spec.building_count - sum(not p.prop for p in picks)
     core = [r for r in records if r["worldgen_tier"] == "core_building" and r["style"] in styles]
-    if slots and theme == "single_style" and topology == "plaza_hub" and not any(
+    if slots and theme == "single_style" and topology in ("plaza_hub", "plaza_grid") and not any(
         p.record["subcategory"] == "town_center" for p in picks
     ):
-        choose([r for r in core if r["subcategory"] == "town_center"])
-        slots -= 1
+        centers = [r for r in core if r["subcategory"] == "town_center"]
+        if centers:
+            choose(centers)
+            slots -= 1
     if slots and theme == "landmark_expedition":
         landmarks = [r for r in records if r["worldgen_tier"] == "special_landmark"]
         existing = [p for p in picks if p.record in landmarks]
         for _ in range(min(slots, max(0, rng.randint(1, 2) - len(existing)))):
             choose([r for r in landmarks if r["structure_kind"] != "camp_component"])
             slots -= 1
-        if any("watchtower" in p.record["keywords"] for p in picks):
+        camp = [r for r in landmarks if r["structure_kind"] == "camp_component"]
+        if camp and any("watchtower" in p.record["keywords"] for p in picks):
             for _ in range(min(slots, rng.randint(1, 2))):
-                choose([r for r in landmarks if r["structure_kind"] == "camp_component"])
+                choose(camp)
                 slots -= 1
     if theme == "mixed_style":
         present = {p.record["style"] for p in picks if not p.prop}
@@ -82,8 +90,12 @@ def sample(spec, records, rng):
             slots -= 1
     abandoned = [r for r in records if r["worldgen_tier"] == "abandoned_building" and r["style"] == style]
     for _ in range(slots):
-        choose(abandoned if theme == "frontier_abandoned" and rng.random() < 0.3 else core)
-    props = [r for r in records if r["worldgen_tier"] == "prop" and r["style"] == style]
-    for _ in range(min(8, max(2, spec.building_count // 3))):
-        choose(props)
+        choose(abandoned if abandoned and theme == "frontier_abandoned" and rng.random() < 0.3 else core)
+    # Automatic decorations must not create a second district on their own.
+    districts = {district(p.record) for p in picks if not p.prop}
+    props = [r for r in records if r["worldgen_tier"] == "prop" and r["style"] == style
+             and district(r) in districts]
+    if props:
+        for _ in range(min(8, max(2, spec.building_count // 3))):
+            choose(props)
     return topology, theme, picks

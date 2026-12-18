@@ -8,7 +8,7 @@ import nbtlib as nbt
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.config import DEFAULT_JAR, DEFAULT_OUTPUT
+from src.config import DEFAULT_CUSTOM_STRUCTURES, DEFAULT_JAR, DEFAULT_OUTPUT
 from src.exporter import build
 from src.worldgen.geometry import rotate_pos
 from src.worldgen.rotator import (FORBIDDEN, parse_block_state, read_template, rotate_properties,
@@ -53,9 +53,10 @@ class RotatorTests(unittest.TestCase):
             tmp = tempfile.TemporaryDirectory()
             self.addCleanup(tmp.cleanup)
             library = Path(tmp.name)
-            build(DEFAULT_JAR, library)
+            build(DEFAULT_JAR, library, custom_dir=DEFAULT_CUSTOM_STRUCTURES, prune_vanilla=True)
         records = json.loads((library / "worldgen_templates.json").read_text(encoding="utf-8"))
-        self.assertEqual(len(records), 296)
+        self.assertEqual(sum(r["template_id"].startswith("minecraft:") for r in records), 184)
+        self.assertGreaterEqual(len(records), 184 + 60)
         directions = dict(north=(0, -1), east=(1, 0), south=(0, 1), west=(-1, 0))
         for r in records:
             root = read_template(library / r["structure_path"])
@@ -73,7 +74,6 @@ class RotatorTests(unittest.TestCase):
                             if "acacia_fence[" in (link["final_state"] or ""):
                                 pos = rotate_pos(link["pos"], r["size"], angle)
                                 self.assertEqual(parse_block_state(grid[pos])[0], "minecraft:acacia_fence")
-                        # Some abandoned structures contain originally damaged doors.
                         nav = r["palette_variants"][palette_index]["navigation_override"] or r
                         doors = {tuple(d["pos"]): d for d in nav["doors"]}
                         for (x, y, z), d in doors.items():
@@ -86,6 +86,13 @@ class RotatorTests(unittest.TestCase):
                                 self.assertEqual(upper["half"], "upper")
                                 self.assertEqual((lower["facing"], lower["hinge"]), (upper["facing"], upper["hinge"]))
                         for (x, y, z), state in grid.items():
+                            if r["template_id"].startswith("mcvln:") and "half=" in state:
+                                name, props = parse_block_state(state)
+                                if props["half"] in ("lower", "upper"):
+                                    delta = 1 if props["half"] == "lower" else -1
+                                    partner, other = parse_block_state(grid[x, y+delta, z])
+                                    self.assertEqual(partner, name)
+                                    self.assertEqual(other, dict(props, half="upper" if delta == 1 else "lower"))
                             if "_bed[" in state and "part=foot" in state:
                                 name, props = parse_block_state(state)
                                 dx, dz = directions[props["facing"]]

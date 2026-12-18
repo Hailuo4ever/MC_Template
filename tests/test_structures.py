@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.extractor import iter_structure_entries, read_template
 from src import nbt_reader
 from src.config import DEFAULT_JAR
-from src.classifier import classify_path, selection, worldgen_templates
+from src.classifier import classify_path, is_retained_vanilla, selection, worldgen_templates
 from src.entrances import infer_navigation
 
 
@@ -164,6 +164,10 @@ class VanillaStructureTests(unittest.TestCase):
                 by_id[record["template_id"]] = record
             self.assertEqual(parse.call_count, 866)
         self.assertEqual(len(by_id), 866)
+        retained = [r for r in by_id.values() if is_retained_vanilla(r)]
+        self.assertEqual(len(retained), 184)
+        self.assertEqual(Counter(r["worldgen_tier"] for r in worldgen_templates(retained)),
+                         {"core_building": 167, "prop": 14, "special_landmark": 3})
         self.assertEqual(sum(r["category"] == "village" for r in by_id.values()), 482)
         self.assertEqual(len({frozenset(r) for r in by_id.values()}), 1)
         for r in by_id.values():

@@ -7,15 +7,15 @@ from zipfile import BadZipFile, ZipFile
 from zlib import error as ZlibError
 
 if __package__:
-    from .src.config import DEFAULT_JAR, DEFAULT_OUTPUT
-    from .src.exporter import build, filter_library, verify
+    from .src.config import DEFAULT_CUSTOM_STRUCTURES, DEFAULT_JAR, DEFAULT_OUTPUT
+    from .src.exporter import build, filter_library, inject_custom_library, verify
     from .src.extractor import iter_structure_entries
     from .src.nbt_reader import read_size
     from .src.worldgen import generate_world, verify_generated_map
     from .src.worldgen.spec import add_generate_args, from_args
 else:
-    from src.config import DEFAULT_JAR, DEFAULT_OUTPUT
-    from src.exporter import build, filter_library, verify
+    from src.config import DEFAULT_CUSTOM_STRUCTURES, DEFAULT_JAR, DEFAULT_OUTPUT
+    from src.exporter import build, filter_library, inject_custom_library, verify
     from src.extractor import iter_structure_entries
     from src.nbt_reader import read_size
     from src.worldgen import generate_world, verify_generated_map
@@ -48,7 +48,13 @@ def main() -> None:
     jar_arg.add_argument("--jar", type=Path, default=argparse.SUPPRESS, help="Minecraft 游戏 JAR")
     parser = argparse.ArgumentParser(description=__doc__, parents=[jar_arg])
     commands = parser.add_subparsers(dest="command", parser_class=CommandParser)
-    builder = commands.add_parser("build", parents=[jar_arg], help="导出全量结构库")
+    builder = commands.add_parser("build", parents=[jar_arg], help="构建原版精选与自定义结构库")
+    builder.add_argument("--all-vanilla", action="store_true", help="保留 JAR 中的全部原版结构")
+    custom = builder.add_mutually_exclusive_group()
+    custom.add_argument("--custom-dir", type=Path, default=DEFAULT_CUSTOM_STRUCTURES)
+    custom.add_argument("--no-custom", action="store_true", help="跳过自定义结构")
+    inject = commands.add_parser("inject-custom", help="从已有模板库增量刷新自定义结构，无需 JAR")
+    inject.add_argument("--custom-dir", type=Path, default=DEFAULT_CUSTOM_STRUCTURES)
     verifier = commands.add_parser("verify", help="从磁盘独立校验结构库")
     refilter = commands.add_parser("filter", help="从已导出的原始库重建静态候选索引")
     generate = commands.add_parser("generate", help="从模板库生成 Minecraft 1.16.5 世界")
@@ -58,7 +64,7 @@ def main() -> None:
     check_map.set_defaults(command="verify-map")
     check_map.add_argument("--map-dir", required=True, type=Path)
     check_map.add_argument("--json-stdout", action="store_true")
-    for subparser in (builder, verifier, refilter):
+    for subparser in (builder, verifier, refilter, inject):
         subparser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT, help="模板库目录")
     args, extra = parser.parse_known_args()
     if extra:
@@ -84,8 +90,12 @@ def main() -> None:
         elif args.command == "filter":
             metadata = filter_library(args.output)
             print(f"重筛完成：{metadata['worldgen_template_count']} 个候选模板，目录 {args.output}")
+        elif args.command == "inject-custom":
+            metadata = inject_custom_library(args.output, args.custom_dir)
+            print(f"更新完成：{metadata['template_count']} 个模板，目录 {args.output}")
         elif args.command == "build":
-            metadata = build(jar_path, args.output)
+            metadata = build(jar_path, args.output, custom_dir=None if args.no_custom else args.custom_dir,
+                             prune_vanilla=not args.all_vanilla)
             print(f"导出完成：{metadata['template_count']} 个模板，目录 {args.output}")
         else:
             preview(jar_path)
